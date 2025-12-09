@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Calculator</title>
+    <style>
+        :root {
+            --bg-color: #000000;
+            --btn-gray: #a5a5a5;
+            --btn-dark: #333333;
+            --btn-orange: #ff9f0a;
+            --text-white: #ffffff;
+            --text-black: #000000;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-white);
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end; /* iOS计算器底部对齐 */
+            height: 100vh;
+            margin: 0;
+            padding-bottom: 30px; /* 底部留空 */
+            box-sizing: border-box;
+            overflow: hidden;
+            touch-action: manipulation; /* 防止双击缩放 */
+        }
+
+        /* 下落特效容器，平时隐藏 */
+        #snow-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 999;
+            overflow: hidden;
+            display: none; /* 默认不显示 */
+        }
+
+        .calculator {
+            width: 100%;
+            max-width: 414px; /* Max iPhone width */
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .display-container {
+            padding: 0 10px;
+            margin-bottom: 15px;
+        }
+
+        .display {
+            width: 100%;
+            height: 100px;
+            text-align: right;
+            font-size: 80px;
+            font-weight: 200;
+            color: var(--text-white);
+            border: none;
+            background: transparent;
+            padding: 0;
+            margin: 0;
+            /* 文本过长时自动缩小 */
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* 彩蛋触发时的文字样式 */
+        .display.message {
+            font-size: 42px;
+            font-weight: 400;
+            color: #ff3b30; /* 圣诞红 */
+            transition: all 0.3s ease;
+        }
+
+        .buttons {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px; /* 按钮间距 */
+        }
+
+        button {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 50%;
+            border: none;
+            font-size: 36px;
+            font-weight: 400;
+            cursor: pointer;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            transition: filter 0.2s;
+        }
+
+        /* 按钮按下效果 */
+        button:active {
+            filter: brightness(1.3);
+        }
+        .btn-gray:active { filter: brightness(0.8); }
+
+        /* 按钮颜色定义 */
+        .btn-gray { background-color: var(--btn-gray); color: var(--text-black); }
+        .btn-dark { background-color: var(--btn-dark); color: var(--text-white); }
+        .btn-orange { background-color: var(--btn-orange); color: var(--text-white); font-size: 40px;}
+
+        .btn-zero {
+            grid-column: span 2;
+            aspect-ratio: auto;
+            border-radius: 45px;
+            text-align: left;
+            padding-left: 35px;
+        }
+
+        /* 下落动画定义 */
+        .snowflake {
+            position: absolute;
+            top: -50px;
+            font-size: 1em;
+            user-select: none;
+            animation-name: fall;
+            animation-timing-function: linear;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(110vh) rotate(360deg); }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="snow-container"></div>
+
+    <div class="calculator">
+        <div class="display-container">
+            <div class="display" id="display">0</div>
+        </div>
+
+        <div class="buttons">
+            <button class="btn-gray" onclick="handleClear()">AC</button>
+            <button class="btn-gray">+/-</button>
+            <button class="btn-gray">%</button>
+            <button class="btn-orange" onclick="handleOp('/')">÷</button>
+
+            <button class="btn-dark" onclick="handleNum('7')">7</button>
+            <button class="btn-dark" onclick="handleNum('8')">8</button>
+            <button class="btn-dark" onclick="handleNum('9')">9</button>
+            <button class="btn-orange" onclick="handleOp('*')">×</button>
+
+            <button class="btn-dark" onclick="handleNum('4')">4</button>
+            <button class="btn-dark" onclick="handleNum('5')">5</button>
+            <button class="btn-dark" onclick="handleNum('6')">6</button>
+            <button class="btn-orange" onclick="handleOp('-')">−</button>
+
+            <button class="btn-dark" onclick="handleNum('1')">1</button>
+            <button class="btn-dark" onclick="handleNum('2')">2</button>
+            <button class="btn-dark" onclick="handleNum('3')">3</button>
+            <button class="btn-orange" onclick="handleOp('+')">+</button>
+
+            <button class="btn-dark btn-zero" onclick="handleNum('0')">0</button>
+            <button class="btn-dark">.</button>
+            <button class="btn-orange" onclick="handleCalculate()">=</button>
+        </div>
+    </div>
+
+    <script>
+        // 状态变量
+        let currentDisplay = '0';
+        let firstOperand = null;
+        let operator = null;
+        let waitingForSecondOperand = false;
+        let animationInterval = null; // 用于控制动画开关
+
+        const displayElement = document.getElementById('display');
+        const snowContainer = document.getElementById('snow-container');
+
+        // 更新屏幕显示
+        function updateDisplay(text) {
+            displayElement.textContent = text;
+            // 简单的字体大小自适应
+            if (text.length > 6) {
+                displayElement.style.fontSize = '60px';
+            } else {
+                displayElement.style.fontSize = '80px';
+            }
+        }
+
+        // 处理数字输入
+        function handleNum(num) {
+            if (waitingForSecondOperand) {
+                currentDisplay = num;
+                waitingForSecondOperand = false;
+            } else {
+                currentDisplay = currentDisplay === '0' ? num : currentDisplay + num;
+            }
+            // 输入数字时，移除特殊消息样式，停止动画
+            displayElement.classList.remove('message');
+            stopAnimation();
+            updateDisplay(currentDisplay);
+        }
+
+        // 处理运算符
+        function handleOp(op) {
+            firstOperand = currentDisplay;
+            operator = op;
+            waitingForSecondOperand = true;
+            stopAnimation(); // 点击运算符也停止动画
+        }
+
+        // 处理清除 (AC)
+        function handleClear() {
+            currentDisplay = '0';
+            firstOperand = null;
+            operator = null;
+            waitingForSecondOperand = false;
+            displayElement.classList.remove('message');
+            stopAnimation(); // 清除屏幕时停止动画
+            updateDisplay(currentDisplay);
+        }
+
+        // 处理计算 (=) - 核心逻辑在这里
+        function handleCalculate() {
+            if (firstOperand != null && operator != null) {
+                const secondOperand = currentDisplay;
+
+                // --- 精准触发检查 ---
+                // 检查是否严格满足：第一个数是14000，运算符是除号，第二个数是188
+                if (firstOperand === '14000' && operator === '/' && secondOperand === '188') {
+                    // 触发彩蛋！
+                    currentDisplay = "Merry Christmas";
+                    displayElement.classList.add('message'); // 添加特殊红字样式
+                    updateDisplay(currentDisplay);
+                    startAnimation(); // 开始下落动画
+
+                } else {
+                    // 执行普通计算
+                    const result = performCalculation(parseFloat(firstOperand), parseFloat(secondOperand), operator);
+                    currentDisplay = String(result);
+                    // 普通计算结果，确保动画停止
+                    stopAnimation();
+                    updateDisplay(currentDisplay.substring(0, 10)); // 限制显示长度
+                }
+
+                // 重置状态，准备下一次计算
+                firstOperand = null;
+                operator = null;
+                waitingForSecondOperand = true;
+            }
+        }
+
+        // 普通计算逻辑
+        function performCalculation(a, b, op) {
+            switch(op) {
+                case '+': return a + b;
+                case '-': return a - b;
+                case '*': return a * b;
+                case '/': return b === 0 ? 'Error' : a / b;
+                default: return b;
+            }
+        }
+
+        // --- 动画控制部分 ---
+
+        function startAnimation() {
+            if (animationInterval) return; // 如果已经在运行，就不重复开始
+            snowContainer.style.display = 'block'; // 显示容器
+            // 每隔 200ms 生成一个新元素
+            animationInterval = setInterval(createFallingElement, 200);
+        }
+
+        function stopAnimation() {
+            if (animationInterval) {
+                clearInterval(animationInterval); // 停止生成新元素
+                animationInterval = null;
+            }
+            snowContainer.innerHTML = ''; // 清空现有的元素
+            snowContainer.style.display = 'none'; // 隐藏容器
+        }
+
+        function createFallingElement() {
+            const emojis = ['🎄', '❄️', '🎅', '🎁', '✨'];
+            const flake = document.createElement('div');
+            flake.classList.add('snowflake');
+            flake.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+
+            // 随机位置、大小和下落速度
+            const startLeft = Math.random() * 100;
+            flake.style.left = startLeft + 'vw';
+            const duration = Math.random() * 3 + 2; // 2-5秒
+            flake.style.animationDuration = duration + 's';
+            flake.style.fontSize = (Math.random() * 20 + 15) + 'px';
+            flake.style.opacity = Math.random() * 0.5 + 0.5;
+
+            snowContainer.appendChild(flake);
+
+            // 动画结束后移除元素
+            setTimeout(() => {
+                flake.remove();
+            }, duration * 1000);
+        }
+
+    </script>
+</body>
+</html>
